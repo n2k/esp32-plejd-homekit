@@ -52,7 +52,9 @@ StoredState ConfigStore::state() {
   s.hasOutputs = outputsValid();
   s.hasSetupCode = p_.getString("setup_code", "").length() == 8;
   s.version = p_.getUChar("cfg_version", 0);
-  s.modeWifi = p_.getString("mode", "") == "wifi";
+  String mode = p_.getString("mode", "");
+  s.modeWifi = mode == "wifi";
+  s.modeWifiFallback = mode == "wififb";
   s.hasTmpCreds = p_.getString("tmp_email", "").length() > 0 && p_.getString("tmp_pass", "").length() > 0;
   return s;
 }
@@ -84,6 +86,15 @@ bool ConfigStore::saveWifi(const char* ssid, const char* pass) {
   return true;
 }
 
+bool ConfigStore::loadWifi(char ssid[33], char pass[65]) {
+  ssid[0] = 0;
+  pass[0] = 0;
+  if (!open_) return false;
+  copyStr(p_, "wifi_ssid", ssid, 33);
+  copyStr(p_, "wifi_pass", pass, 65);
+  return ssid[0] != 0;
+}
+
 bool ConfigStore::saveSite(const SiteInfo& site) {
   if (!open_) return false;
   uint8_t* buf = static_cast<uint8_t*>(malloc(kMaxBlob));
@@ -110,6 +121,10 @@ void ConfigStore::setModeWifi(bool on) {
   if (!open_) return;
   if (on) p_.putString("mode", "wifi");
   else p_.remove("mode");
+}
+
+void ConfigStore::setModeWifiFallback() {
+  if (open_) p_.putString("mode", "wififb");
 }
 
 bool ConfigStore::setTmpCreds(const char* email, const char* pass) {

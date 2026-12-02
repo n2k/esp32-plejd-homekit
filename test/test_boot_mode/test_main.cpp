@@ -44,6 +44,16 @@ void test_choose_mode_priority() {
   TEST_ASSERT_EQUAL(cfg::BootMode::Setup, cfg::chooseMode(s));
 }
 
+void test_choose_mode_wifi_fallback() {
+  cfg::StoredState s = complete();
+  s.modeWifiFallback = true;
+  TEST_ASSERT_EQUAL(cfg::BootMode::WifiSetup, cfg::chooseMode(s));
+  s.hasTmpCreds = true;  // fallback wins over a pending fetch
+  TEST_ASSERT_EQUAL(cfg::BootMode::WifiSetup, cfg::chooseMode(s));
+  s.hasOutputs = false;  // incomplete config still means full setup
+  TEST_ASSERT_EQUAL(cfg::BootMode::Setup, cfg::chooseMode(s));
+}
+
 void test_apply_fetch_result_keeps_config_on_failure() {
   TEST_ASSERT_FALSE(cfg::shouldApplyFetch(false, 5));
   TEST_ASSERT_FALSE(cfg::shouldApplyFetch(true, 0));
@@ -55,6 +65,7 @@ int main() {
   RUN_TEST(test_choose_mode_complete);
   RUN_TEST(test_choose_mode_incomplete_config);
   RUN_TEST(test_choose_mode_priority);
+  RUN_TEST(test_choose_mode_wifi_fallback);
   RUN_TEST(test_apply_fetch_result_keeps_config_on_failure);
   return UNITY_END();
 }

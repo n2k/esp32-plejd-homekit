@@ -12,14 +12,15 @@ struct StoredState {
   bool hasOutputs;
   bool hasSetupCode;
   uint8_t version;
-  bool modeWifi;
+  bool modeWifi;          // mode == "wifi"   (Change Wi-Fi from settings)
+  bool modeWifiFallback;  // mode == "wififb" (RUN lost Wi-Fi for 5 min)
   bool hasTmpCreds;
 };
 
 inline BootMode chooseMode(const StoredState& s) {
   if (!(s.hasWifi && s.hasKey && s.hasOutputs && s.hasSetupCode) || s.version != 1)
     return BootMode::Setup;
-  if (s.modeWifi) return BootMode::WifiSetup;
+  if (s.modeWifi || s.modeWifiFallback) return BootMode::WifiSetup;  // variant: see modeWifiFallback
   if (s.hasTmpCreds) return BootMode::Fetch;
   return BootMode::Run;
 }
