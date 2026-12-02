@@ -10,7 +10,7 @@
 
 #include <algorithm>
 
-#include "config.h"
+#include "config/site_model.h"
 #include "display/status_display.h"
 #include "plejd/mesh.h"
 #include "plejd/protocol.h"
@@ -24,8 +24,9 @@ struct PlejdLight : Service::LightBulb {
   SpanCharacteristic* power;
   SpanCharacteristic* level = nullptr;
 
-  explicit PlejdLight(const PlejdOutputConfig& cfg)
-      : Service::LightBulb(), address(cfg.address), name(cfg.name), dimmable(cfg.dimmable) {
+  // `out` must outlive the light (its name is referenced, not copied).
+  explicit PlejdLight(const cfg::OutputInfo& out)
+      : Service::LightBulb(), address(out.address), name(out.name), dimmable(out.dimmable) {
     power = new Characteristic::On(0);
     if (dimmable) level = new Characteristic::Brightness(100);
   }
@@ -40,7 +41,9 @@ struct PlejdLight : Service::LightBulb {
       lvl = plejd::homekitToPlejd(pct);
     }
     LOG1("PlejdLight %u: HomeKit set on=%d level=%d\n", address, on, lvl);
-    gMesh.set(address, on, lvl);  // non-blocking; logs and drops if queue is full
+    // Non-blocking. The queue holds 64 commands, so a full queue is exceptional.
+    if (!gMesh.set(address, on, lvl))
+      LOG0("PlejdLight %u: WARNING command queue full, HomeKit set dropped\n", address);
     display::showEvent(name, on, dimmable && on ? level->getNewVal() : -1);
     return true;
   }

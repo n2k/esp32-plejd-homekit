@@ -1,7 +1,3 @@
-#include "config.h"
-
-#if HAS_OLED
-
 #include "display/status_display.h"
 
 #include <Arduino.h>
@@ -17,12 +13,17 @@ namespace {
 
 constexpr int kSdaPin = 5;
 constexpr int kSclPin = 6;
+constexpr uint8_t kAddr = 0x3C;
 constexpr uint32_t kRedrawMs = 500;
 constexpr uint32_t kEventMs = 5000;
-constexpr size_t kMaxChars = 12;  // 72 px / 6 px per glyph
+constexpr size_t kMaxChars = 12;       // 72 px / 6 px per glyph (6x10 font)
+constexpr size_t kMaxSmallChars = 18;  // 72 px / 4 px per glyph (4x6 font)
 
 U8G2_SSD1306_72X40_ER_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE, /*clock=*/kSclPin, /*data=*/kSdaPin);
 bool gReady = false;
+bool gRun = false;
+char gCode[9] = "";
+unsigned gLights = 0;
 
 // Shared between showEvent() (HomeSpan task) and tick() (Arduino loop task).
 portMUX_TYPE gMux = portMUX_INITIALIZER_UNLOCKED;
@@ -55,13 +56,14 @@ const char* meshShort(plejd::LinkState s) {
     case plejd::LinkState::Scanning: return "scan";
     case plejd::LinkState::Connecting: return "conn";
     case plejd::LinkState::Authenticating: return "auth";
-    case plejd::LinkState::AuthFailed: return "Bad key";
+    case plejd::LinkState::AuthFailed: return "key!";
   }
   return "?";
 }
 
 void draw3(const char* l1, const char* l2, const char* l3) {
   u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_6x10_tf);
   u8g2.drawUTF8(0, 10, l1);
   u8g2.drawUTF8(0, 23, l2);
   u8g2.drawUTF8(0, 36, l3);
@@ -70,16 +72,53 @@ void draw3(const char* l1, const char* l2, const char* l3) {
 
 }  // namespace
 
-void begin() {
-  Wire.begin(kSdaPin, kSclPin);
+bool begin() {
+  // Probe with a bounded bus timeout: an absent panel NACKs (endTransmission() != 0)
+  // and a stuck/floating bus times out instead of hanging.
+  if (!Wire.begin(kSdaPin, kSclPin, 100000)) return false;
+  Wire.setTimeOut(50);
+  Wire.beginTransmission(kAddr);
+  const bool found = Wire.endTransmission() == 0;
+  if (!found) {
+    Wire.end();
+    Serial.println("[display] no OLED at 0x3C");
+    return false;
+  }
   u8g2.begin();
-  u8g2.setFont(u8g2_font_6x10_tf);
   u8g2.setContrast(128);
   gReady = true;
+  Serial.println("[display] OLED found");
   draw3("Plejd", "HomeKit", "starting");
+  return true;
+}
+
+void showSetup(const char* apSsid) {
+  if (!gReady) return;
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_6x10_tf);
+  u8g2.drawUTF8(0, 10, "Setup");
+  u8g2.drawUTF8(0, 22, "Join WiFi:");
+  // "Plejd-Bridge-XXXX" (17 chars) does not fit in 6 px glyphs; use the 4x6 font.
+  char cut[40];
+  truncateUtf8(cut, sizeof(cut), apSsid ? apSsid : "", kMaxSmallChars);
+  u8g2.setFont(u8g2_font_4x6_tf);
+  u8g2.drawUTF8(0, 34, cut);
+  u8g2.sendBuffer();
+}
+
+void showFetch() {
+  if (!gReady) return;
+  draw3("Updating", "Plejd...", "");
+}
+
+void setRun(const char* setupCode, unsigned lightCount) {
+  strlcpy(gCode, setupCode ? setupCode : "", sizeof(gCode));
+  gLights = lightCount;
+  gRun = true;
 }
 
 void showEvent(const char* name, bool on, int pct) {
+  if (!gReady) return;
   char text[48];
   if (on && pct >= 0) snprintf(text, sizeof(text), "%s %d%%", name, pct);
   else snprintf(text, sizeof(text), "%s %s", name, on ? "on" : "off");
@@ -96,7 +135,7 @@ void showEvent(const char* name, bool on, int pct) {
 void tick() {
   static uint32_t lastDraw = 0;
   static bool drawnOnce = false;
-  if (!gReady) return;
+  if (!gReady || !gRun) return;
   uint32_t now = millis();
   if (drawnOnce && now - lastDraw < kRedrawMs) return;
   lastDraw = now;
@@ -106,9 +145,9 @@ void tick() {
   const plejd::LinkState link = meshLink();
 
   if (!homekitPaired()) {
-    // HOMEKIT_SETUP_CODE is 8 digits, shown as XXXX-XXXX.
+    // Setup code is 8 digits, shown as XXXX-XXXX.
     char code[16];
-    snprintf(code, sizeof(code), "%.4s-%.4s", HOMEKIT_SETUP_CODE, HOMEKIT_SETUP_CODE + 4);
+    snprintf(code, sizeof(code), "%.4s-%.4s", gCode, gCode + 4);
     char l3[24];
     snprintf(l3, sizeof(l3), "W:%s P:%s", wifi ? "ok" : "..", meshShort(link));
     draw3("HomeKit", code, l3);
@@ -116,7 +155,7 @@ void tick() {
   }
 
   char l2[24];
-  if (link == plejd::LinkState::AuthFailed) strlcpy(l2, "Bad key", sizeof(l2));
+  if (link == plejd::LinkState::AuthFailed) strlcpy(l2, "P:key!", sizeof(l2));
   else snprintf(l2, sizeof(l2), "Plejd %s", meshShort(link));
 
   char l3[48];
@@ -127,21 +166,9 @@ void tick() {
   strlcpy(ev, gEvent, sizeof(ev));
   portEXIT_CRITICAL(&gMux);
   if (showEv) strlcpy(l3, ev, sizeof(l3));
-  else snprintf(l3, sizeof(l3), "%u lights", (unsigned)PLEJD_OUTPUT_COUNT);
+  else snprintf(l3, sizeof(l3), "%u lights", gLights);
 
   draw3(wifi ? "WiFi ok" : "WiFi ..", l2, l3);
 }
 
 }  // namespace display
-
-#else  // !HAS_OLED
-
-#include "display/status_display.h"
-
-namespace display {
-void begin() {}
-void showEvent(const char*, bool, int) {}
-void tick() {}
-}  // namespace display
-
-#endif

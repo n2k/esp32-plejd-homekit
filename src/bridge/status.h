@@ -1,5 +1,6 @@
 #pragma once
-// Bridge status accessors for the status display (Task 6). Implemented in main.cpp.
+// Bridge status accessors for the status display and settings page (RUN mode).
+// Implemented in main.cpp.
 // All are cheap, non-blocking and safe to call from any task.
 #include "plejd/mesh.h"
 
