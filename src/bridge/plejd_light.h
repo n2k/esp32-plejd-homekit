@@ -8,7 +8,10 @@
 //    loop() picks the slot up and calls setVal() on the HomeSpan task.
 #include <HomeSpan.h>
 
+#include <algorithm>
+
 #include "config.h"
+#include "display/status_display.h"
 #include "plejd/mesh.h"
 #include "plejd/protocol.h"
 
@@ -16,12 +19,13 @@ extern plejd::Mesh gMesh;  // defined in main.cpp
 
 struct PlejdLight : Service::LightBulb {
   uint8_t address;
+  const char* name;
   bool dimmable;
   SpanCharacteristic* power;
   SpanCharacteristic* level = nullptr;
 
   explicit PlejdLight(const PlejdOutputConfig& cfg)
-      : Service::LightBulb(), address(cfg.address), dimmable(cfg.dimmable) {
+      : Service::LightBulb(), address(cfg.address), name(cfg.name), dimmable(cfg.dimmable) {
     power = new Characteristic::On(0);
     if (dimmable) level = new Characteristic::Brightness(100);
   }
@@ -37,6 +41,7 @@ struct PlejdLight : Service::LightBulb {
     }
     LOG1("PlejdLight %u: HomeKit set on=%d level=%d\n", address, on, lvl);
     gMesh.set(address, on, lvl);  // non-blocking; logs and drops if queue is full
+    display::showEvent(name, on, dimmable && on ? level->getNewVal() : -1);
     return true;
   }
 
@@ -74,6 +79,9 @@ struct PlejdLight : Service::LightBulb {
       if (pct < 1) pct = 1;
       if (level->getVal() != pct) level->setVal(pct);
     }
+    int shown = -1;
+    if (dimmable && s.on && s.hasLevel) shown = std::max(1, plejd::plejdToHomekit(s.level));
+    display::showEvent(name, s.on, shown);
   }
 
  private:

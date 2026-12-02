@@ -9,6 +9,7 @@
 #include "bridge/plejd_light.h"
 #include "bridge/status.h"
 #include "config.h"
+#include "display/status_display.h"
 #include "plejd/mesh.h"
 
 plejd::Mesh gMesh;
@@ -52,6 +53,7 @@ static const char* linkName(plejd::LinkState s) {
 
 void setup() {
   Serial.begin(115200);
+  display::begin();
 
   homeSpan.setPairingCode(HOMEKIT_SETUP_CODE)
       .setWifiCredentials(WIFI_SSID, WIFI_PASSWORD)
@@ -92,5 +94,6 @@ void loop() {
     LOG1("Heap: free=%u min=%u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
   }
 
+  display::tick();
   delay(100);
 }
