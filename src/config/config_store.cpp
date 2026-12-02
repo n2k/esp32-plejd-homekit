@@ -1,5 +1,6 @@
 #include "config/config_store.h"
 
+#include <Arduino.h>
 #include <esp_system.h>
 #include <nvs_flash.h>
 
@@ -36,7 +37,7 @@ bool ConfigStore::outputsValid() {
   bool ok = false;
   if (buf && tmp && p_.getBytes("outputs", buf, len) == len) {
     memset(tmp, 0, sizeof(SiteInfo));
-    ok = decodeOutputs(buf, len, *tmp);
+    ok = decodeOutputs(buf, len, *tmp) && tmp->count > 0;
   }
   free(buf);
   free(tmp);
@@ -65,7 +66,7 @@ bool ConfigStore::loadRun(char ssid[33], char pass[65], char code[9], SiteInfo& 
   if (!buf) return false;
   bool ok = p_.getBytes("outputs", buf, len) == len;
   memset(&site, 0, sizeof(site));
-  ok = ok && decodeOutputs(buf, len, site);
+  ok = ok && decodeOutputs(buf, len, site) && site.count > 0;
   free(buf);
   if (!ok) return false;
   if (p_.getBytes("crypto_key", site.key, 16) != 16) return false;
@@ -96,6 +97,7 @@ bool ConfigStore::saveSite(const SiteInfo& site) {
 bool ConfigStore::saveAll(const char* ssid, const char* pass, const char* code, const char* siteId,
                           const char* siteName, const SiteInfo& site) {
   if (!open_) return false;
+  p_.remove("cfg_version");
   if (!saveWifi(ssid, pass)) return false;
   if (p_.putString("setup_code", code) == 0) return false;
   p_.putString("site_id", siteId);
@@ -110,10 +112,20 @@ void ConfigStore::setModeWifi(bool on) {
   else p_.remove("mode");
 }
 
-void ConfigStore::setTmpCreds(const char* email, const char* pass) {
+bool ConfigStore::setTmpCreds(const char* email, const char* pass) {
+  if (!open_) return false;
+  if (!email || !pass || !email[0] || !pass[0] || p_.putString("tmp_email", email) == 0 ||
+      p_.putString("tmp_pass", pass) == 0) {
+    clearTmpCreds();
+    return false;
+  }
+  return true;
+}
+
+void ConfigStore::clearTmpCreds() {
   if (!open_) return;
-  p_.putString("tmp_email", email);
-  p_.putString("tmp_pass", pass);
+  p_.remove("tmp_email");
+  p_.remove("tmp_pass");
 }
 
 bool ConfigStore::takeTmpCreds(char email[96], char pass[96]) {
@@ -141,7 +153,9 @@ void ConfigStore::getSiteId(char out[40]) {
 }
 
 void ConfigStore::factoryReset() {
-  nvs_flash_erase();  // de-inits the default partition; also wipes HomeSpan pairing data (intended)
+  esp_err_t err = nvs_flash_erase();
+  if (err != ESP_OK) Serial.printf("nvs_flash_erase failed: %d\n", (int)err);
+  // de-inits the default partition; also wipes HomeSpan pairing data (intended)
   esp_restart();
 }
 

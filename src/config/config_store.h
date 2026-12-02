@@ -21,7 +21,10 @@ class ConfigStore {
   bool saveWifi(const char* ssid, const char* pass);
   bool saveSite(const SiteInfo& site);  // outputs first, then crypto_key
   void setModeWifi(bool on);
-  void setTmpCreds(const char* email, const char* pass);
+  // Rejects empty email/pass; writes email then pass; on any failure removes both and returns false.
+  // NOTE for boot dispatcher: call clearTmpCreds() whenever the chosen mode != Fetch.
+  bool setTmpCreds(const char* email, const char* pass);
+  void clearTmpCreds();
   bool takeTmpCreds(char email[96], char pass[96]);  // reads AND erases
   void setLastResult(const char* msg);
   void lastResult(char* out, size_t cap);

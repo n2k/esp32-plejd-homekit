@@ -27,6 +27,6 @@ void watcher(void*) {
 }
 }  // namespace
 
-void startResetButtonWatcher() { xTaskCreate(watcher, "reset_btn", 2048, nullptr, 1, nullptr); }
+void startResetButtonWatcher() { xTaskCreate(watcher, "reset_btn", 4096, nullptr, 1, nullptr); }
 
 }  // namespace app
