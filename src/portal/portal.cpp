@@ -61,6 +61,23 @@ bool take(const String& src, char* dst, size_t cap, bool required) {
   return true;
 }
 
+bool hasCtl(const char* s) {
+  for (; *s; ++s)
+    if (static_cast<uint8_t>(*s) < 0x20 || *s == 0x7f) return true;
+  return false;
+}
+
+// ArduinoJson 7 emits bytes < 0x20 (other than \b\f\n\r\t) raw -> invalid JSON. Replace them.
+const char* clean(const char* src, char* buf, size_t cap) {
+  size_t i = 0;
+  for (; src[i] && i + 1 < cap; i++) {
+    uint8_t c = static_cast<uint8_t>(src[i]);
+    buf[i] = (c < 0x20 || c == 0x7f) ? '?' : src[i];
+  }
+  buf[i] = 0;
+  return buf;
+}
+
 bool validSiteId(const char* id) {
   for (const char* c = id; *c; ++c) {
     bool ok = (*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') ||
@@ -188,9 +205,12 @@ bool joinWifi(Job& j) {
   if (WiFi.status() != WL_CONNECTED) {
     WiFi.disconnect();  // stop the STA scanning channels (it disturbs the hotspot)
     Serial.printf("[portal] join failed (noSsid=%d authFail=%d)\n", noSsid, authFail);
-    if (authFail) failJob("Wrong Wi-Fi password.");
-    else if (noSsid) failJob("Wi-Fi network not found. Check the name and that the router is in range.");
-    else failJob("Could not join the Wi-Fi: wrong password or network not found.");
+    // core 3.3.x rarely reports a wrong WPA2 password as CONNECT_FAILED, and NO_SSID can latch
+    // transiently: one combined message is more honest than a guess.
+    char m[112];
+    snprintf(m, sizeof(m), "Couldn't join %s \xE2\x80\x94 check the password and that it's a 2.4 GHz network.",
+             j.ssid);
+    failJob(m);
     return false;
   }
   snprintf(g->joinedSsid, sizeof(g->joinedSsid), "%s", j.ssid);
@@ -301,7 +321,7 @@ void handleRedirect() {  // captive probes and any unknown path
 void handleScan() {
   touch();
   noCache();
-  if (jobBusy()) {
+  if (jobBusy() || g->restartPending) {
     g->server.send(409, "text/plain", "Busy");
     return;
   }
@@ -322,7 +342,7 @@ void handleScan() {
       }
     for (int i = 0; i < m && arr.size() < kMaxScan; i++) {
       String s = WiFi.SSID(idx[i]);
-      if (s.length() == 0 || s.length() > 32) continue;
+      if (s.length() == 0 || s.length() > 32 || hasCtl(s.c_str())) continue;
       bool dup = false;
       for (JsonObject o : arr)
         if (s == o["ssid"].as<const char*>()) dup = true;
@@ -343,6 +363,10 @@ void handleConnect() {
   touch();
   noCache();
   WebServer& s = g->server;
+  if (g->restartPending) {
+    s.send(409, "text/plain", "Settings are saved; the bridge is restarting.");
+    return;
+  }
   if (jobBusy()) {
     s.send(409, "text/plain", "The bridge is busy. Please wait.");
     return;
@@ -352,7 +376,7 @@ void handleConnect() {
   String pass = s.arg("pass");
   String password = s.arg("password");
   const char* err = nullptr;
-  if (!take(s.arg("ssid"), j.ssid, sizeof(j.ssid), true)) err = "Choose a Wi-Fi network (max 32 characters).";
+  if (!take(s.arg("ssid"), j.ssid, sizeof(j.ssid), true) || hasCtl(j.ssid)) err = "Choose a Wi-Fi network (max 32 characters).";
   else if (!take(pass, j.pass, sizeof(j.pass), false) || (j.pass[0] && strlen(j.pass) < 8))
     err = "A Wi-Fi password has 8 to 64 characters.";
   else if (g->variant == Variant::Full) {
@@ -386,14 +410,16 @@ void handleStatus() {
   doc["variant"] = g->variant == Variant::Full ? "full" : g->variant == Variant::WifiOnly ? "wifi" : "wififb";
   doc["ap"] = g->ap;
   doc["state"] = stateName(g->state);
-  doc["message"] = g->message;
+  char msg[sizeof(g->message)];
+  doc["message"] = clean(g->message, msg, sizeof(msg));
   JsonArray sites = doc["sites"].to<JsonArray>();
   JsonArray lights = doc["lights"].to<JsonArray>();
   if (g->state == State::ChooseSite) {
     for (size_t i = 0; i < g->siteCount; i++) {
       JsonObject o = sites.add<JsonObject>();
       o["id"] = g->sites[i].id;
-      o["title"] = g->sites[i].title;
+      char t[sizeof(g->sites[i].title)];
+      o["title"] = clean(g->sites[i].title, t, sizeof(t));
     }
   }
   if (g->state == State::Done) {
@@ -401,13 +427,15 @@ void handleStatus() {
     if (g->variant == Variant::Full && g->site) {
       for (uint8_t i = 0; i < g->site->count; i++) {
         JsonObject o = lights.add<JsonObject>();
-        o["name"] = g->site->outputs[i].name;
+        char n[sizeof(g->site->outputs[i].name)];
+        o["name"] = clean(g->site->outputs[i].name, n, sizeof(n));
         o["dimmable"] = g->site->outputs[i].dimmable;
       }
       char f[10];
       snprintf(f, sizeof(f), "%.4s-%.4s", g->code, g->code + 4);
       doc["setupCode"] = f;
-      doc["siteName"] = g->siteName;
+      char t[sizeof(g->siteName)];
+      doc["siteName"] = clean(g->siteName, t, sizeof(t));
     }
   }
   String out;
@@ -419,7 +447,11 @@ void handleSave() {
   touch();
   noCache();
   WebServer& s = g->server;
-  if (g->state != State::Done || g->restartPending) {
+  if (g->restartPending) {
+    s.send(200, "text/plain", "Restarting");  // retried /save after a lost response
+    return;
+  }
+  if (g->state != State::Done) {
     s.send(409, "text/plain", "Nothing to save yet. Press Connect first.");
     return;
   }
@@ -427,6 +459,7 @@ void handleSave() {
   if (g->variant == Variant::Full) {
     ok = g->site && g->site->count > 0 &&
          g->store->saveAll(g->joinedSsid, g->joinedPass, g->code, g->siteId, g->siteName, *g->site);
+    if (ok) g->store->setModeWifi(false);  // clear any stale "wifi"/"wififb"
   } else {
     ok = g->store->saveWifi(g->joinedSsid, g->joinedPass);
     if (ok) g->store->setModeWifi(false);

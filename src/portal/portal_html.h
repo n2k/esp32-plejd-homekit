@@ -76,7 +76,7 @@ function show(s){V=s.variant;AP=s.ap;$('pl').hidden=V!='full';$('fb').hidden=V!=
  if(W[s.state]){busy=1;msg(W[s.state]);$('go').disabled=true;tm=setTimeout(poll,1500);return}
  busy=0;$('go').disabled=false;$('sgo').disabled=false;
  if(s.state=='error')return msg(s.message,1);
- if(s.state=='choose_site'){msg('');var l=$('sl');l.textContent='';s.sites.forEach(function(x,i){
+ if(s.state=='choose_site'){msg($('pp').value?'':'Enter your Plejd password above again, then press Continue.');var l=$('sl');l.textContent='';s.sites.forEach(function(x,i){
   var r=document.createElement('label'),c=document.createElement('input');r.className='r';c.type='radio';c.name='site';c.value=x.id;c.checked=!i;
   r.appendChild(c);r.appendChild(document.createTextNode(x.title||x.id));l.appendChild(r)});$('sc').hidden=false;return}
  if(s.state=='done'){msg('');$('f').hidden=true;$('res').hidden=false;$('lw').hidden=V!='full';
@@ -92,7 +92,8 @@ $('sv').onclick=function(){$('sv').disabled=true;req('/save',{}).then(function(r
  $('res').hidden=true;$('fin').hidden=false;msg('');
  $('fint').textContent=V=='full'?'The bridge is restarting. In the Home app tap + then Add Accessory and enter the code '+$('code').textContent+'.':'The bridge is restarting and will join the new Wi-Fi.'})
  .catch(function(t){$('sv').disabled=false;msg(typeof t=='string'&&t?t:'No answer from the bridge. If its hotspot is gone, it saved and restarted; otherwise try again.',1)})};
-req('/status').then(function(r){return r.json()}).then(function(s){show(s);scan()}).catch(scan);
+req('/status').then(function(r){return r.json()}).then(function(s){lastOk=Date.now();show(s);scan()}).catch(scan);
+setInterval(function(){if(document.visibilityState==='visible'&&!busy)req('/status').catch(function(){})},25000);
 </script></body></html>)HTML";
 
 }  // namespace portal
