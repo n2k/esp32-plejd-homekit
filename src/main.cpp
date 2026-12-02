@@ -18,6 +18,7 @@
 #include "bridge/status.h"
 #include "config/boot_mode.h"
 #include "config/config_store.h"
+#include "config/setup_code.h"
 #include "config/site_model.h"
 #include "display/status_display.h"
 #include "plejd/mesh.h"
@@ -93,8 +94,10 @@ void startRun() {
   char ssid[33] = "";
   char pass[65] = "";
   gSite = new (std::nothrow) cfg::SiteInfo;
-  if (!gSite || !gStore.loadRun(ssid, pass, gCode, *gSite, gSiteName)) {
-    Serial.println("[run] stored config unreadable: starting setup");
+  // HomeSpan's setPairingCode() halts forever on a code it rejects: validate first.
+  if (!gSite || !gStore.loadRun(ssid, pass, gCode, *gSite, gSiteName) ||
+      !cfg::validSetupCode(gCode)) {
+    Serial.println("[run] stored config unreadable or invalid: starting setup");
     memset(pass, 0, sizeof(pass));
     runSetupPortal();
   }

@@ -117,10 +117,11 @@ bool ConfigStore::saveAll(const char* ssid, const char* pass, const char* code, 
   return p_.putUChar("cfg_version", 1) == 1;  // last
 }
 
-void ConfigStore::setModeWifi(bool on) {
-  if (!open_) return;
-  if (on) p_.putString("mode", "wifi");
-  else p_.remove("mode");
+bool ConfigStore::setModeWifi(bool on) {
+  if (!open_) return false;
+  if (on) return p_.putString("mode", "wifi") > 0;
+  p_.remove("mode");
+  return !p_.isKey("mode");
 }
 
 void ConfigStore::setModeWifiFallback() {

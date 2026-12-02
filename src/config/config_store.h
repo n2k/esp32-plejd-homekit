@@ -21,7 +21,7 @@ class ConfigStore {
   bool saveWifi(const char* ssid, const char* pass);
   bool loadWifi(char ssid[33], char pass[65]);  // false if no SSID saved
   bool saveSite(const SiteInfo& site);  // outputs first, then crypto_key
-  void setModeWifi(bool on);    // on: mode="wifi"; off: clears any mode (also "wififb")
+  bool setModeWifi(bool on);    // on: mode="wifi"; off: clears any mode (also "wififb"). false on NVS error
   void setModeWifiFallback();   // mode="wififb"
   // Rejects empty email/pass; writes email then pass; on any failure removes both and returns false.
   // NOTE for boot dispatcher: call clearTmpCreds() whenever the chosen mode != Fetch.

@@ -3,7 +3,10 @@
 //  - login(): constant-time code compare; a success hands out a random 32-hex session token.
 //  - Sessions live in RAM only, valid 30 min since last use (sliding); a few slots, oldest evicted.
 //  - 5 consecutive failed logins lock login for 60 s (even with the right code).
-// All time arithmetic is unsigned-difference based, so it survives the millis() wrap.
+// Wrap safety: all elapsed times are unsigned differences, and expired state (lock, sessions)
+// is cleared as soon as it is seen as expired, so it can never come back after the 2^32 ms
+// millis() wrap. Call expire(now) periodically (settings::loop() does every few seconds) so
+// that this also holds when nobody logs in for weeks.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -31,12 +34,13 @@ class Auth {
   // False if the code is wrong or login is locked. tokenOut is "" on failure.
   bool login(const char* code, uint32_t now, char tokenOut[33], uint32_t (*rng)()) {
     tokenOut[0] = 0;
+    expire(now);
     if (locked(now)) return false;
     if (!codeMatches(code)) {
       if (++fails_ >= kMaxFails) {
         fails_ = 0;
         lockActive_ = true;
-        lockUntil_ = now + kLockMs;
+        lockStart_ = now;
       }
       return false;
     }
@@ -59,14 +63,11 @@ class Auth {
 
   // Valid session? Refreshes its last-use time. Expired sessions are dropped.
   bool check(const char* token, uint32_t now) {
+    expire(now);
     if (!token || strnlen(token, kTokenLen + 1) != kTokenLen) return false;
     bool ok = false;
     for (Slot& s : slots_) {
       if (!s.used) continue;
-      if (now - s.lastUse > kSessionMs) {
-        wipe(s);
-        continue;
-      }
       if (equalCt(s.token, token, kTokenLen)) {
         s.lastUse = now;
         ok = true;
@@ -81,9 +82,14 @@ class Auth {
       if (s.used && equalCt(s.token, token, kTokenLen)) wipe(s);
   }
 
-  bool locked(uint32_t now) const {
-    return lockActive_ && static_cast<int32_t>(now - lockUntil_) < 0;
+  // Drop expired sessions and an expired lock. Cheap; call at least every few minutes.
+  void expire(uint32_t now) {
+    if (lockActive_ && now - lockStart_ >= kLockMs) lockActive_ = false;
+    for (Slot& s : slots_)
+      if (s.used && now - s.lastUse > kSessionMs) wipe(s);
   }
+
+  bool locked(uint32_t now) const { return lockActive_ && now - lockStart_ < kLockMs; }
 
  private:
   struct Slot {
@@ -112,10 +118,10 @@ class Auth {
 
   static void wipe(Slot& s) { memset(&s, 0, sizeof(s)); }
 
-  Slot* freeOrOldest(uint32_t now) {
+  Slot* freeOrOldest(uint32_t now) {  // after expire(now)
     Slot* oldest = &slots_[0];
     for (Slot& s : slots_) {
-      if (!s.used || now - s.lastUse > kSessionMs) return &s;
+      if (!s.used) return &s;
       if (now - s.lastUse > now - oldest->lastUse) oldest = &s;
     }
     return oldest;
@@ -126,7 +132,7 @@ class Auth {
   Slot slots_[kSlots];
   uint8_t fails_ = 0;
   bool lockActive_ = false;
-  uint32_t lockUntil_ = 0;
+  uint32_t lockStart_ = 0;
 };
 
 }  // namespace settings

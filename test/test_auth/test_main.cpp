@@ -101,6 +101,49 @@ void test_logout() {
   TEST_ASSERT_FALSE(a.check(tok, 1));
 }
 
+void test_auth_lockout_not_revived_after_2pow31() {
+  settings::Auth a(kCode);
+  char tok[33];
+  const uint32_t t = 1000;
+  for (int i = 0; i < 5; i++) a.login("11112222", t, tok, testRng);
+  TEST_ASSERT_TRUE(a.locked(t));
+  TEST_ASSERT_FALSE(a.locked(t + 60000u + 0x80000000u + 1000u));
+  TEST_ASSERT_FALSE(a.locked(t + 0x80000000u));
+  TEST_ASSERT_TRUE(a.login(kCode, t + 0x80000000u, tok, testRng));
+}
+
+void test_auth_lockout_not_revived_after_wrap() {
+  settings::Auth a(kCode);
+  char tok[33];
+  const uint32_t t = 1000;
+  for (int i = 0; i < 5; i++) a.login("11112222", t, tok, testRng);
+  TEST_ASSERT_FALSE(a.login(kCode, t + 30000u, tok, testRng));  // still locked at +30 s
+  a.expire(t + 70000u);  // periodic sweep clears the expired lock
+  // One full uint32 period later "now" is t + 30 s again: must not be locked.
+  TEST_ASSERT_FALSE(a.locked(t + 30000u));
+  TEST_ASSERT_TRUE(a.login(kCode, t + 30000u, tok, testRng));
+}
+
+void test_session_not_revived_after_wrap() {
+  settings::Auth a(kCode);
+  char tok[33];
+  TEST_ASSERT_TRUE(a.login(kCode, 0, tok, testRng));
+  a.expire(31u * 60u * 1000u);  // periodic sweep from settings::loop()
+  // A full millis() period later the idle delta is small again; the token must stay dead.
+  TEST_ASSERT_FALSE(a.check(tok, 10u * 60u * 1000u));
+  TEST_ASSERT_FALSE(a.check(tok, 0x80000000u));
+}
+
+void test_session_expired_dropped_by_login() {
+  settings::Auth a(kCode);
+  char tok[33], tok2[33];
+  TEST_ASSERT_TRUE(a.login(kCode, 0, tok, testRng));
+  // Any login sweeps expired sessions, even when free slots exist.
+  TEST_ASSERT_TRUE(a.login(kCode, 40u * 60u * 1000u, tok2, testRng));
+  TEST_ASSERT_TRUE(a.check(tok2, 41u * 60u * 1000u));
+  TEST_ASSERT_FALSE(a.check(tok, 4000u));  // as if millis() wrapped to ~4 s after tok's last use
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_auth_login_ok);
@@ -110,5 +153,9 @@ int main(int, char**) {
   RUN_TEST(test_session_expiry);
   RUN_TEST(test_token_unknown);
   RUN_TEST(test_logout);
+  RUN_TEST(test_auth_lockout_not_revived_after_2pow31);
+  RUN_TEST(test_auth_lockout_not_revived_after_wrap);
+  RUN_TEST(test_session_not_revived_after_wrap);
+  RUN_TEST(test_session_expired_dropped_by_login);
   return UNITY_END();
 }

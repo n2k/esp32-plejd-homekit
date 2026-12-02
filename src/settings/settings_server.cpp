@@ -144,6 +144,25 @@ void sessionToken(char out[41]) {
   }
 }
 
+// DNS-rebinding guard: only answer requests addressed to this bridge by its mDNS name or IP.
+bool hostOk() {
+  String h = gServer->hostHeader();
+  h.toLowerCase();
+  if (h.endsWith(":8080")) h.remove(h.length() - 5);
+  if (h.length() == 0) return false;
+  char local[32];
+  snprintf(local, sizeof(local), "%s.local", gInfo.hostName);
+  if (h == local) return true;
+  return wifiUp() && h == WiFi.localIP().toString();
+}
+
+// Call first in every handler; answers 403 and returns false for a foreign Host header.
+bool guard() {
+  if (hostOk()) return true;
+  gServer->send(403, "text/plain", "Forbidden");
+  return false;
+}
+
 bool authed() {
   char tok[41];
   sessionToken(tok);
@@ -263,11 +282,13 @@ void statusPage() {
 }
 
 void handleRoot() {
+  if (!guard()) return;
   if (authed()) statusPage();
   else loginPage(nullptr);
 }
 
 void handleLogin() {
+  if (!guard()) return;
   // Keep digits only, so "1234-5678" and "123-45-678" both work.
   char code[16];
   size_t n = 0;
@@ -298,6 +319,7 @@ void handleLogin() {
 }
 
 void handleLogout() {
+  if (!guard()) return;
   char tok[41];
   sessionToken(tok);
   gAuth->logout(tok);
@@ -311,6 +333,7 @@ void schedule(Pending p) {
 }
 
 void handleRefresh() {
+  if (!guard()) return;
   if (!authed()) return redirectHome();
   if (gPending != Pending::None) return messagePage(409, "Busy", "The bridge is restarting.");
   String email = gServer->arg("email");
@@ -335,9 +358,15 @@ void handleRefresh() {
 }
 
 void handleWifi() {
+  if (!guard()) return;
   if (!authed()) return redirectHome();
   if (gPending != Pending::None) return messagePage(409, "Busy", "The bridge is restarting.");
-  gStore->setModeWifi(true);
+  if (!gStore->setModeWifi(true)) {
+    Serial.println("[settings] change Wi-Fi: could not save the mode");
+    messagePage(500, "Change Wi-Fi failed",
+                "The bridge could not save the setting. Nothing was changed; try again.");
+    return;
+  }
   Serial.println("[settings] change Wi-Fi requested: restarting into the Wi-Fi portal");
   char msg[200];
   snprintf(msg, sizeof(msg),
@@ -349,6 +378,7 @@ void handleWifi() {
 }
 
 void handleResetConfirm() {  // GET: shows the confirm form only, changes nothing
+  if (!guard()) return;
   if (!authed()) return redirectHome();
   Out o(*gServer);
   o.begin(200);
@@ -362,6 +392,7 @@ void handleResetConfirm() {  // GET: shows the confirm form only, changes nothin
 }
 
 void handleReset() {
+  if (!guard()) return;
   if (!authed()) return redirectHome();
   if (gServer->arg("confirm") != "yes") return redirectHome();
   if (gPending != Pending::None) return messagePage(409, "Busy", "The bridge is restarting.");
@@ -401,7 +432,16 @@ void begin(cfg::ConfigStore& store, const RunInfo& info) {
 
 void loop() {
   if (!gServer) return;
+  // ACCEPTED RISK (controller ruling, review I2): the arduino-esp32 WebServer buffers a whole
+  // POST body (up to the client's Content-Length) and unbounded header lines before routing and
+  // auth. A LAN client can therefore exhaust the heap with one large request and crash/reboot
+  // the bridge; it recovers by restarting (config is in NVS). Not fixed: LAN-only exposure.
   gServer->handleClient();
+  static uint32_t lastExpire = 0;
+  if (millis() - lastExpire >= 5000) {  // keeps Auth wrap-safe when nobody logs in for weeks
+    lastExpire = millis();
+    gAuth->expire(lastExpire);
+  }
   if (gPending != Pending::None && millis() - gPendingAt >= kRestartDelayMs) {
     if (gPending == Pending::FactoryReset) cfg::ConfigStore::factoryReset();
     ESP.restart();
