@@ -4,3 +4,4 @@ include/config.h
 __pycache__/
 .DS_Store
 docs/
+dist/
