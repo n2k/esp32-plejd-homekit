@@ -307,7 +307,12 @@ void Mesh::connectedLoop() {
       portEXIT_CRITICAL(&mux_);
       if (!have) break;
       if (!sendCommand(a, on, level)) {
-        Serial.printf("[mesh] write failed for %u\n", a);
+        // Keep the command for after reconnect unless a newer one for the
+        // same address has been queued meanwhile.
+        portENTER_CRITICAL(&mux_);
+        bool kept = queue_.requeueFront(a, on, level);
+        portEXIT_CRITICAL(&mux_);
+        Serial.printf("[mesh] write failed for %u (%s)\n", a, kept ? "requeued" : "queue full, dropped");
         return;
       }
     }

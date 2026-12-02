@@ -35,6 +35,20 @@ class CommandQueue {
     return true;
   }
 
+  // Puts a command that failed to send back at the front of the queue.
+  // If the address is already queued, the queued (newer) command wins and
+  // this is a no-op returning true. Returns false if the queue is full.
+  bool requeueFront(uint8_t address, bool on, int level) {
+    for (size_t i = 0; i < count_; i++) {
+      if (items_[i].address == address) return true;
+    }
+    if (count_ >= kCapacity) return false;
+    for (size_t i = count_; i > 0; i--) items_[i] = items_[i - 1];
+    items_[0] = Item{address, on, level};
+    count_++;
+    return true;
+  }
+
   bool pop(uint8_t& address, bool& on, int& level) {
     if (count_ == 0) return false;
     address = items_[0].address;
