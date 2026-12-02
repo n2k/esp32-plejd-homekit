@@ -21,7 +21,7 @@ constexpr uint32_t kTimeoutMs = 15000;
 int openPost(HTTPClient& http, NetworkClientSecure& tls, const char* path, const char* token,
              const String& body) {
   tls.setCACert(AMAZON_ROOT_CA1);
-  tls.setTimeout(kTimeoutMs / 1000);
+  tls.setHandshakeTimeout(kTimeoutMs / 1000);  // seconds
   http.setConnectTimeout(kTimeoutMs);
   http.setTimeout(kTimeoutMs);
   http.useHTTP10(true);  // no chunked encoding: getStream() yields raw JSON
@@ -37,7 +37,11 @@ int openPost(HTTPClient& http, NetworkClientSecure& tls, const char* path, const
 // client's last mbedTLS error distinguishes a failed handshake from a plain network fault.
 Result mapTransportError(int code, NetworkClientSecure& tls) {
   char buf[64];
-  if (code == HTTPC_ERROR_CONNECTION_REFUSED && tls.lastError(buf, sizeof(buf)) != 0) return Result::Tls;
+  if (code == HTTPC_ERROR_CONNECTION_REFUSED) {
+    int e = tls.lastError(buf, sizeof(buf));
+    // 0 = no TLS error (e.g. DNS), -1 = TCP connect failure/timeout; anything else is mbedTLS.
+    if (e != 0 && e != -1) return Result::Tls;
+  }
   return Result::Network;
 }
 
@@ -59,7 +63,7 @@ const char* describe(Result r) {
 }
 
 Result PlejdCloud::login(const char* email, const char* password) {
-  token_[0] = 0;
+  memset(token_, 0, sizeof(token_));
   JsonDocument req;
   req["username"] = email;
   req["password"] = password;
@@ -69,7 +73,8 @@ Result PlejdCloud::login(const char* email, const char* password) {
   NetworkClientSecure tls;
   HTTPClient http;
   int code = openPost(http, tls, "/parse/login", nullptr, body);
-  body = String();  // drop the copy holding the password
+  memset(body.begin(), 0, body.length());  // wipe the copy holding the password
+  body = String();
   if (code <= 0) {
     Result r = mapTransportError(code, tls);
     http.end();
@@ -124,8 +129,7 @@ Result PlejdCloud::listSites(SiteRef* out, size_t cap, size_t& count) {
     const char* title = e["site"]["title"] | "";
     strncpy(out[count].id, id, sizeof(out[count].id) - 1);
     out[count].id[sizeof(out[count].id) - 1] = 0;
-    strncpy(out[count].title, title, sizeof(out[count].title) - 1);
-    out[count].title[sizeof(out[count].title) - 1] = 0;
+    cfg::copyUtf8Truncated(title, out[count].title, sizeof(out[count].title) - 1);
     count++;
   }
   return count ? Result::Ok : Result::NoSites;
@@ -133,6 +137,11 @@ Result PlejdCloud::listSites(SiteRef* out, size_t cap, size_t& count) {
 
 Result PlejdCloud::fetchSite(const char* siteId, cfg::SiteInfo& out) {
   if (!token_[0]) return Result::Http;
+  if (!siteId || !*siteId) return Result::Http;
+  for (const char* c = siteId; *c; ++c) {
+    bool ok = (*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '-';
+    if (!ok) return Result::Http;
+  }
   NetworkClientSecure tls;
   HTTPClient http;
   String path = String("/parse/functions/getSiteById?siteId=") + siteId;
@@ -163,11 +172,13 @@ void PlejdCloud::logout() {
   if (token_[0]) {
     NetworkClientSecure tls;
     HTTPClient http;
-    int code = openPost(http, tls, "/parse/functions/logout", token_, "{}");
+    int code = openPost(http, tls, "/parse/logout", token_, "{}");
     Serial.printf("[cloud] logout HTTP %d\n", code);
     http.end();
   }
-  memset(token_, 0, sizeof(token_));
+  logoutLocal();
 }
+
+void PlejdCloud::logoutLocal() { memset(token_, 0, sizeof(token_)); }
 
 }  // namespace cloud

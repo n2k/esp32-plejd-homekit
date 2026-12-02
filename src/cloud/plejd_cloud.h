@@ -16,12 +16,14 @@ struct SiteRef {
 
 class PlejdCloud {
  public:
+  ~PlejdCloud() { logoutLocal(); }
   Result login(const char* email, const char* password);  // session token kept in RAM only
   Result listSites(SiteRef* out, size_t cap, size_t& count);
   Result fetchSite(const char* siteId, cfg::SiteInfo& out);  // stream-parses the response
   void logout();                                             // wipes token
 
  private:
+  void logoutLocal();
   char token_[96] = {0};
 };
 
