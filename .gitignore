@@ -2,9 +2,5 @@
 .superpowers/
 include/config.h
 __pycache__/
-HomeSpan/
-pyplejd/
-hass-plejd/
-homebridge-plejd/
-plejd2mqtt/
 .DS_Store
+docs/
