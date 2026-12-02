@@ -90,7 +90,7 @@ board's IP address from your router with `:8080`. There you can:
 
 - The settings page is plain HTTP on your home network (not encrypted). Anyone on your Wi-Fi who knows the
   HomeKit code can log in, so don't give that code to people you don't trust.
-- Known limitation: a device on your home network can make the bridge restart. It restarts and recovers by itself.
+- Known limitation: a device on your home network can make the bridge restart. It recovers by itself.
 - If the board can't reach your Wi-Fi for 5 minutes (for example you changed the router), it opens the
   `Plejd-Bridge-XXXX` setup network again so you can enter the new Wi-Fi, and it keeps trying the old
   one meanwhile. Your lights and HomeKit pairing are kept.
