@@ -30,9 +30,9 @@ struct PlejdLight : Service::LightBulb {
   boolean update() override {
     bool on = power->getNewVal();
     int lvl = -1;
-    if (dimmable) {
+    if (dimmable && on) {  // off is always a plain on/off (0x97) frame
       int pct = level->getNewVal();
-      if (on && pct < 1) pct = 1;  // "on at 0 %" would be off on Plejd
+      if (pct < 1) pct = 1;  // "on at 0 %" would be off on Plejd
       lvl = plejd::homekitToPlejd(pct);
     }
     LOG1("PlejdLight %u: HomeKit set on=%d level=%d\n", address, on, lvl);
@@ -43,7 +43,15 @@ struct PlejdLight : Service::LightBulb {
   // Plejd -> HomeKit, mesh task. Latest state wins.
   void applyFromMesh(const plejd::OutputState& s) {
     portENTER_CRITICAL(&mux_);
+    // An on/off-only frame (CMD_STATE) must not erase a level still waiting
+    // from an earlier frame in the same batch.
+    bool keepLevel = pending_ && !s.hasLevel && pendingState_.hasLevel;
+    uint8_t keptLevel = pendingState_.level;
     pendingState_ = s;
+    if (keepLevel) {
+      pendingState_.hasLevel = true;
+      pendingState_.level = keptLevel;
+    }
     pending_ = true;
     portEXIT_CRITICAL(&mux_);
   }
