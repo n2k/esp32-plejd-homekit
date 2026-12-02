@@ -178,8 +178,8 @@ bool Mesh::scan() {
     Serial.println("[mesh] no Plejd node found");
     return false;
   }
-  memcpy(gwAddr_, scanCb.addr.getVal(), 6);
-  gwAddrType_ = scanCb.addr.getType();
+  gw_ = scanCb.addr;
+  memcpy(gwAddr_, gw_.getVal(), 6);
   Serial.printf("[mesh] best node %s rssi %d\n", scanCb.addr.toString().c_str(), scanCb.rssi);
   return true;
 }
@@ -188,9 +188,9 @@ bool Mesh::connectAndAuth() {
   setLink(LinkState::Connecting);
   disconnected_.store(false);
   xQueueReset(rx_);
-  NimBLEAddress addr(gwAddr_, gwAddrType_);
-  if (!client_->connect(addr, true, false, true)) {
-    Serial.println("[mesh] connect failed");
+  if (!client_->connect(gw_, true, false, true)) {
+    Serial.printf("[mesh] connect failed err=%d addr=%s type=%u\n", client_->getLastError(),
+                  gw_.toString().c_str(), gw_.getType());
     return false;
   }
   if (!client_->updateConnParams(CONN_MIN, CONN_MAX, CONN_LATENCY, CONN_TIMEOUT)) {

@@ -18,6 +18,8 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
+#include <NimBLEAddress.h>
+
 #include "plejd/backoff.h"
 #include "plejd/protocol.h"
 
@@ -78,8 +80,10 @@ class Mesh {
   NimBLERemoteCharacteristic* chAuth_ = nullptr;
   NimBLERemoteCharacteristic* chPing_ = nullptr;
 
-  uint8_t gwAddr_[6]{};  // gateway BLE MAC, little-endian (NimBLEAddress::getVal())
-  uint8_t gwAddrType_ = 0;
+  // Gateway as scanned. Connect with this object directly: rebuilding it from
+  // getVal() bytes via NimBLEAddress(uint8_t[6], type) reverses the MAC.
+  NimBLEAddress gw_;
+  uint8_t gwAddr_[6]{};  // copy of gw_.getVal() (little-endian), for cryptPayload
   uint8_t failures_ = 0;
   bool authFailed_ = false;
 };
