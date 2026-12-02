@@ -20,7 +20,7 @@ inline uint32_t nextDelayMs(uint8_t failures, bool authFailed) {
 // (latest command wins, original slot order kept).
 class CommandQueue {
  public:
-  static constexpr size_t kCapacity = 16;
+  static constexpr size_t kCapacity = 64;
 
   bool push(uint8_t address, bool on, int level) {
     for (size_t i = 0; i < count_; i++) {

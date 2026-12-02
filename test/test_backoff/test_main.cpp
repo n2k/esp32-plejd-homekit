@@ -43,14 +43,14 @@ void test_queue_coalesces_per_address() {
 
 void test_queue_full() {
   plejd::CommandQueue q;
-  for (uint8_t i = 0; i < 16; i++) {
+  for (uint8_t i = 0; i < 64; i++) {
     TEST_ASSERT_TRUE(q.push(i + 1, true, i));
   }
-  TEST_ASSERT_EQUAL(16, q.size());
+  TEST_ASSERT_EQUAL(64, q.size());
   TEST_ASSERT_FALSE(q.push(100, true, -1));
   // Existing address still coalesces when full.
   TEST_ASSERT_TRUE(q.push(1, false, -1));
-  TEST_ASSERT_EQUAL(16, q.size());
+  TEST_ASSERT_EQUAL(64, q.size());
 }
 
 void test_requeue_front_respects_newer() {
@@ -79,9 +79,9 @@ void test_requeue_front_respects_newer() {
   TEST_ASSERT_EQUAL(12, a);
 
   plejd::CommandQueue full;
-  for (uint8_t i = 0; i < 16; i++) TEST_ASSERT_TRUE(full.push(i + 1, true, -1));
+  for (uint8_t i = 0; i < 64; i++) TEST_ASSERT_TRUE(full.push(i + 1, true, -1));
   TEST_ASSERT_FALSE(full.requeueFront(100, true, -1));
-  TEST_ASSERT_EQUAL(16, full.size());
+  TEST_ASSERT_EQUAL(64, full.size());
 }
 
 int main() {
