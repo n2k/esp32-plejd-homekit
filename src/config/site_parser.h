@@ -26,7 +26,7 @@ ParseError parseSite(Reader& in, SiteInfo& out) {
   JsonDocument filter;
   buildSiteFilter(filter, false);
   JsonDocument doc;
-  if (deserializeJson(doc, in, DeserializationOption::Filter(filter))) return ParseError::BadJson;
+  if (deserializeJson(doc, in, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(32))) return ParseError::BadJson;
   return classifyDocument(doc, false, out);
 }
 
@@ -36,7 +36,7 @@ ParseError parseSiteResponse(Reader& in, SiteInfo& out) {
   JsonDocument filter;
   buildSiteFilter(filter, true);
   JsonDocument doc;
-  if (deserializeJson(doc, in, DeserializationOption::Filter(filter))) return ParseError::BadJson;
+  if (deserializeJson(doc, in, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(32))) return ParseError::BadJson;
   return classifyDocument(doc, true, out);
 }
 
