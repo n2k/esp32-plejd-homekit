@@ -18,6 +18,15 @@ if [ -z "$VERSION" ]; then
   exit 2
 fi
 
+case "$VERSION" in
+  [0-9]*) ;;
+  *) echo "version must start with a digit (no leading v): $VERSION" >&2; exit 2 ;;
+esac
+case "$VERSION" in
+  *[!0-9A-Za-z.+-]*) echo "version may only contain 0-9 A-Z a-z . + - : $VERSION" >&2; exit 2 ;;
+esac
+REPO=n2k/esp32-plejd-homekit
+
 cd "$(dirname "$0")/.."
 ENV=esp32c3
 TAG="v$VERSION"
@@ -31,14 +40,21 @@ if [ "$DRY" -eq 0 ]; then
     echo "tag $TAG already exists" >&2
     exit 1
   fi
+  gh auth status >/dev/null 2>&1 || { echo "gh is not logged in (run: gh auth login)" >&2; exit 1; }
+  git fetch -q
+  if [ -z "$(git branch -r --contains HEAD)" ]; then
+    echo "HEAD is not on the remote; push first so the tag matches the build" >&2
+    exit 1
+  fi
 fi
 
 # FW_VERSION is #ifndef-guarded in src/settings/settings_server.cpp (default "dev").
 PLATFORMIO_BUILD_FLAGS="-DFW_VERSION=\\\"$VERSION\\\"" pio run -e "$ENV"
 
 BUILD=".pio/build/$ENV"
-BOOT_APP0=$(find "$HOME/.platformio/packages" -path '*framework-arduinoespressif32/tools/partitions/boot_app0.bin' | head -n 1)
-[ -n "$BOOT_APP0" ] || { echo "boot_app0.bin not found" >&2; exit 1; }
+PKGS="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages"
+BOOT_APP0="$PKGS/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+[ -f "$BOOT_APP0" ] || { echo "boot_app0.bin not found at $BOOT_APP0" >&2; exit 1; }
 
 mkdir -p dist
 OUT="dist/esp32-plejd-homekit-esp32c3-$VERSION.bin"
@@ -53,7 +69,7 @@ ls -l "$OUT"
 NOTES="Plejd to HomeKit bridge for ESP32-C3 SuperMini. Flash $OUT at offset 0 with https://web.esphome.io (Chrome/Edge). See the README."
 if [ "$DRY" -eq 1 ]; then
   echo "[dry-run] would run:"
-  printf '  gh release create %q %q --title %q --notes %q\n' "$TAG" "$OUT" "Plejd HomeKit bridge $TAG" "$NOTES"
+  printf '  gh release create %q %q --repo n2k/esp32-plejd-homekit --target <HEAD> --title %q --notes %q\n' "$TAG" "$OUT" "Plejd HomeKit bridge $TAG" "$NOTES"
   exit 0
 fi
-gh release create "$TAG" "$OUT" --title "Plejd HomeKit bridge $TAG" --notes "$NOTES"
+gh release create "$TAG" "$OUT" --repo "$REPO" --target "$(git rev-parse HEAD)" --title "Plejd HomeKit bridge $TAG" --notes "$NOTES"

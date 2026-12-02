@@ -80,19 +80,21 @@ board's IP address from your router with `:8080`. There you can:
 
 - see the firmware version, Wi-Fi and Plejd connection status, and your lights;
 - **Refresh lights from Plejd** after adding or renaming lights in the Plejd app (asks for your Plejd
-  email and password again, uses them once, doesn't keep them);
-- **Change Wi-Fi** if you get a new router or password. The HomeKit pairing is kept;
+  email and password again). The password goes from your browser to the bridge over your home network
+  unencrypted, and the bridge deletes it on its next restart (about a minute). The page then restarts the
+  bridge to fetch the lights, so reload it after a minute;
+- **Change Wi-Fi** if you get a new router or password. The HomeKit pairing is kept. The board waits 10 minutes for you to finish and then goes back to the old Wi-Fi;
 - **Factory reset**, which erases everything, including the HomeKit pairing.
 
 **Good to know**
 
 - The settings page is plain HTTP on your home network (not encrypted). Anyone on your Wi-Fi who knows the
   HomeKit code can log in, so don't give that code to people you don't trust.
-- Known limitation: a device on your home network can make the bridge restart. It recovers by itself within
-  a few seconds.
+- Known limitation: a device on your home network can make the bridge restart. It restarts and recovers by itself.
 - If the board can't reach your Wi-Fi for 5 minutes (for example you changed the router), it opens the
   `Plejd-Bridge-XXXX` setup network again so you can enter the new Wi-Fi, and it keeps trying the old
   one meanwhile. Your lights and HomeKit pairing are kept.
+- After 5 wrong codes the login locks for 60 seconds.
 - **Factory reset without the settings page:** hold the **BOOT** button on the board for **5 seconds**.
   The board erases its settings and starts the setup from step 3. Remove the old "Plejd Bridge" in the Home
   app and add it again.
@@ -120,4 +122,3 @@ board's IP address from your router with `:8080`. There you can:
 - Build: `pio run -e esp32c3`. Host unit tests: `pio test -e native` (on macOS: `brew install mbedtls@3`).
 - Release (needs `gh` and a clean tree): `tools/build_release.sh <version>` builds, merges the flashable
   `.bin` into `dist/`, and creates a GitHub release. Use `--dry-run` to skip the release step.
-- Design and plan: `docs/superpowers/`.
