@@ -201,7 +201,8 @@ void loop() {
 
   if (now - lastHeap >= kHeapLogMs) {
     lastHeap = now;
-    LOG0("Heap: free=%u min=%u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
+    LOG0("Heap: free=%u min=%u maxblock=%u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
+         (unsigned)ESP.getMaxAllocHeap());
   }
 
   display::tick();

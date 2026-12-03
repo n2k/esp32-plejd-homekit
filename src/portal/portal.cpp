@@ -466,7 +466,7 @@ void handleSave() {
   }
   Serial.printf("[portal] save: %s\n", ok ? "ok" : "FAILED");
   if (!ok) {
-    s.send(500, "text/plain", "Could not save the settings. Try again.");
+    s.send(500, "text/plain", "Could not save the settings. Try again. If this keeps happening, hold BOOT for 5 seconds to reset the bridge.");
     return;
   }
   s.send(200, "text/plain", "Restarting");

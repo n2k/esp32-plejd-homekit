@@ -48,6 +48,9 @@ if [ "$DRY" -eq 0 ]; then
   fi
 fi
 
+# Clean first so no stale objects/flags leak into the release image.
+pio run -e "$ENV" -t clean
+
 # FW_VERSION is #ifndef-guarded in src/settings/settings_server.cpp (default "dev").
 PLATFORMIO_BUILD_FLAGS="-DFW_VERSION=\\\"$VERSION\\\"" pio run -e "$ENV"
 

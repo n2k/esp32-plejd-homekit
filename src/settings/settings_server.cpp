@@ -159,7 +159,14 @@ bool hostOk() {
 // Call first in every handler; answers 403 and returns false for a foreign Host header.
 bool guard() {
   if (hostOk()) return true;
-  gServer->send(403, "text/plain", "Forbidden");
+  char body[200];
+  if (wifiUp()) {
+    snprintf(body, sizeof(body), "<p>Open http://%s.local:%u or http://%s:%u</p>", gInfo.hostName, (unsigned)kPort,
+             WiFi.localIP().toString().c_str(), (unsigned)kPort);
+  } else {
+    snprintf(body, sizeof(body), "<p>Open http://%s.local:%u</p>", gInfo.hostName, (unsigned)kPort);
+  }
+  gServer->send(403, "text/html; charset=utf-8", body);
   return false;
 }
 
@@ -238,8 +245,8 @@ void statusPage() {
   char last[96];
   gStore->lastResult(last, sizeof(last));
   row(o, "Last refresh", last[0] ? last : "-");
-  snprintf(tmp, sizeof(tmp), "%u KB (lowest %u KB)", (unsigned)(ESP.getFreeHeap() / 1024),
-           (unsigned)(ESP.getMinFreeHeap() / 1024));
+  snprintf(tmp, sizeof(tmp), "%u KB (lowest %u KB, largest block %u KB)", (unsigned)(ESP.getFreeHeap() / 1024),
+           (unsigned)(ESP.getMinFreeHeap() / 1024), (unsigned)(ESP.getMaxAllocHeap() / 1024));
   row(o, "Free memory", tmp);
   uint32_t up = millis() / 1000;
   snprintf(tmp, sizeof(tmp), "%lud %luh %lum", (unsigned long)(up / 86400),

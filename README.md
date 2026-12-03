@@ -6,7 +6,8 @@ phone.
 
 - The board talks to your Plejd lights over **Bluetooth** and to your iPhone/HomePod over **Wi-Fi** (HomeKit).
 - Everything runs locally. The Plejd cloud is contacted only once, during setup, to fetch your lights.
-  **Your Plejd password is used that one time and is not kept** on the board.
+  **At setup your Plejd password only lives in the board's memory (RAM) and is never saved.** During a later
+  **Refresh** it is stored briefly on the board until the restart a minute later, then deleted.
 
 Supported: Plejd **dimmers** (on/off + brightness) and **relays** (on/off).
 Not supported yet: scenes, wall buttons as triggers, motion sensors, covers, thermostats.
@@ -38,7 +39,7 @@ GitHub with an account that has access.
 4. Click **Install**, choose the `.bin` file you downloaded, and confirm. Wait until it says it's done
    (about a minute). Don't unplug before that.
 
-**If the board doesn't show up in the port list or the install fails:** unplug the board, **hold the BOOT
+**If the board doesn't show up in the port list or the install fails:** unplug the board and plug it back in (without holding BOOT). If it is still stuck, unplug the board, **hold the BOOT
 button**, plug it back in, release BOOT, and try again. Also try another USB cable or port.
 
 ## 3. Set it up from your phone
@@ -112,6 +113,7 @@ board's IP address from your router with `:8080`. There you can:
 | "Plejd Bridge" not found in Home | Phone must be on the same Wi-Fi as the bridge. If it was added before, remove it in Home, then do a factory reset (hold BOOT 5 s) and set up again. |
 | Lights don't respond | Move the board closer to a Plejd device. It reconnects by itself. The settings page shows the Plejd link status. |
 | Lights missing in Home | Only dimmers and relays are supported. After changing lights in the Plejd app, use **Refresh lights** on the settings page. |
+| Bridge joined a Wi-Fi that works but isn't the one your iPhone/home hub uses (e.g. a guest network) | Hold BOOT 5 s to reset, set it up again on the right Wi-Fi, then re-add it in Home. |
 | Forgot the HomeKit code | Hold BOOT 5 s to reset and set up again (a new code is created). |
 | Optional screen shows "Setup" | The bridge is waiting for setup: join the `Plejd-Bridge-XXXX` network shown on it. |
 

@@ -7,7 +7,7 @@
 
 #include <cstring>
 
-#include "cloud/amazon_root_ca1.h"
+#include "cloud/plejd_roots.h"
 #include "config/site_parser.h"
 
 namespace cloud {
@@ -42,7 +42,7 @@ struct WaitingStream : public Stream {
     count++;
     return c;
   }
-  int peek() override { return waitData() ? in.peek() : -1; }
+  int peek() override { return -1; }
   size_t readBytes(char* buf, size_t n) override {
     size_t got = 0;
     while (got < n && waitData()) {
@@ -59,7 +59,7 @@ struct WaitingStream : public Stream {
 // Opens a POST and returns the HTTP status (or an HTTPClient error code < 0).
 int openPost(HTTPClient& http, NetworkClientSecure& tls, const char* path, const char* token,
              const String& body) {
-  tls.setCACert(AMAZON_ROOT_CA1);
+  tls.setCACert(PLEJD_ROOT_CAS);
   tls.setHandshakeTimeout(kTimeoutMs / 1000);  // seconds
   http.setConnectTimeout(kTimeoutMs);
   http.setTimeout(kTimeoutMs);

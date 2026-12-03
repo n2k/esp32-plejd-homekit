@@ -45,6 +45,7 @@ ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
 <div id=lw><b>Found <span id=lc></span> lights</b><ul id=ll></ul>
 <p>Your HomeKit code &mdash; write it down:</p><div id=code></div></div>
 <p id=ok class=m></p>
+<label class=r id=cw><input type=checkbox id=cb>I've written down the HomeKit code</label>
 <button id=sv>Save and restart</button>
 </div>
 <div class=c id=fin hidden><b>Saved.</b><p id=fint></p></div>
@@ -79,11 +80,13 @@ function show(s){V=s.variant;AP=s.ap;$('pl').hidden=V!='full';$('fb').hidden=V!=
  if(s.state=='choose_site'){msg($('pp').value?'':'Enter your Plejd password above again, then press Continue.');var l=$('sl');l.textContent='';s.sites.forEach(function(x,i){
   var r=document.createElement('label'),c=document.createElement('input');r.className='r';c.type='radio';c.name='site';c.value=x.id;c.checked=!i;
   r.appendChild(c);r.appendChild(document.createTextNode(x.title||x.id));l.appendChild(r)});$('sc').hidden=false;return}
- if(s.state=='done'){msg('');$('f').hidden=true;$('res').hidden=false;$('lw').hidden=V!='full';
+ if(s.state=='done'){msg('');$('f').hidden=true;$('res').hidden=false;$('lw').hidden=V!='full';$('cw').hidden=V!='full';sync();
   if(V=='full'){$('lc').textContent=s.lights.length;var u=$('ll');u.textContent='';s.lights.forEach(function(x){
    var li=document.createElement('li');li.textContent=x.name+(x.dimmable?' (dimmer)':' (on/off)');u.appendChild(li)});
    $('code').textContent=s.setupCode;$('ok').textContent=s.siteName?'Home: '+s.siteName:''}
   else $('ok').textContent='Connected to '+s.ssid+'.'}}
+function sync(){$('sv').disabled=V=='full'&&!$('cb').checked}
+$('cb').onchange=sync;
 $('net').onchange=other;$('rs').onclick=function(e){e.preventDefault();if(!busy)scan()};
 $('sh').onchange=function(){var t=this.checked?'text':'password';$('wp').type=t;$('pp').type=t};
 $('go').onclick=function(){connect()};
@@ -91,7 +94,7 @@ $('sgo').onclick=function(){var c=document.querySelector('input[name=site]:check
 $('sv').onclick=function(){$('sv').disabled=true;req('/save',{}).then(function(r){if(!r.ok)return r.text().then(function(t){throw t})
  $('res').hidden=true;$('fin').hidden=false;msg('');
  $('fint').textContent=V=='full'?'The bridge is restarting. In the Home app tap + then Add Accessory and enter the code '+$('code').textContent+'.':'The bridge is restarting and will join the new Wi-Fi.'})
- .catch(function(t){$('sv').disabled=false;msg(typeof t=='string'&&t?t:'No answer from the bridge. If its hotspot is gone, it saved and restarted; otherwise try again.',1)})};
+ .catch(function(t){sync();msg(typeof t=='string'&&t?t:'No answer from the bridge. If its hotspot is gone, it saved and restarted; otherwise try again.',1)})};
 req('/status').then(function(r){return r.json()}).then(function(s){lastOk=Date.now();show(s);scan()}).catch(scan);
 setInterval(function(){if(document.visibilityState==='visible'&&!busy)req('/status').catch(function(){})},25000);
 </script></body></html>)HTML";

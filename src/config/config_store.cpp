@@ -17,6 +17,7 @@ constexpr size_t kMaxBlob = 1 + kMaxOutputs * (3 + kNameMax);
 void copyStr(Preferences& p, const char* key, char* dst, size_t cap) {
   if (cap == 0) return;
   dst[0] = 0;
+  if (!p.isKey(key)) return;
   size_t n = p.getString(key, dst, cap);
   if (n >= cap) n = cap - 1;
   dst[n] = 0;
@@ -30,7 +31,7 @@ bool ConfigStore::begin() {
 
 // Blob must be present and decode cleanly (decode into heap temp; SiteInfo is ~2.2 KB).
 bool ConfigStore::outputsValid() {
-  size_t len = p_.getBytesLength("outputs");
+  size_t len = p_.isKey("outputs") ? p_.getBytesLength("outputs") : 0;
   if (len == 0 || len > kMaxBlob) return false;
   uint8_t* buf = static_cast<uint8_t*>(malloc(len));
   SiteInfo* tmp = static_cast<SiteInfo*>(malloc(sizeof(SiteInfo)));
@@ -47,22 +48,23 @@ bool ConfigStore::outputsValid() {
 StoredState ConfigStore::state() {
   StoredState s{};
   if (!open_) return s;
-  s.hasWifi = p_.getString("wifi_ssid", "").length() > 0;
-  s.hasKey = p_.getBytesLength("crypto_key") == 16;
+  s.hasWifi = p_.isKey("wifi_ssid") && p_.getString("wifi_ssid", "").length() > 0;
+  s.hasKey = p_.isKey("crypto_key") && p_.getBytesLength("crypto_key") == 16;
   s.hasOutputs = outputsValid();
-  s.hasSetupCode = p_.getString("setup_code", "").length() == 8;
-  s.version = p_.getUChar("cfg_version", 0);
-  String mode = p_.getString("mode", "");
+  s.hasSetupCode = p_.isKey("setup_code") && p_.getString("setup_code", "").length() == 8;
+  s.version = p_.isKey("cfg_version") ? p_.getUChar("cfg_version", 0) : 0;
+  String mode = p_.isKey("mode") ? p_.getString("mode", "") : String();
   s.modeWifi = mode == "wifi";
   s.modeWifiFallback = mode == "wififb";
-  s.hasTmpCreds = p_.getString("tmp_email", "").length() > 0 && p_.getString("tmp_pass", "").length() > 0;
+  s.hasTmpCreds = p_.isKey("tmp_email") && p_.isKey("tmp_pass") && p_.getString("tmp_email", "").length() > 0 &&
+                  p_.getString("tmp_pass", "").length() > 0;
   return s;
 }
 
 bool ConfigStore::loadRun(char ssid[33], char pass[65], char code[9], SiteInfo& site, char siteName[48]) {
   if (!open_) return false;
-  if (p_.getBytesLength("crypto_key") != 16) return false;
-  size_t len = p_.getBytesLength("outputs");
+  if (!p_.isKey("crypto_key") || p_.getBytesLength("crypto_key") != 16) return false;
+  size_t len = p_.isKey("outputs") ? p_.getBytesLength("outputs") : 0;
   if (len == 0 || len > kMaxBlob) return false;
   uint8_t* buf = static_cast<uint8_t*>(malloc(len));
   if (!buf) return false;
@@ -108,7 +110,7 @@ bool ConfigStore::saveSite(const SiteInfo& site) {
 bool ConfigStore::saveAll(const char* ssid, const char* pass, const char* code, const char* siteId,
                           const char* siteName, const SiteInfo& site) {
   if (!open_) return false;
-  p_.remove("cfg_version");
+  if (p_.isKey("cfg_version")) p_.remove("cfg_version");
   if (!saveWifi(ssid, pass)) return false;
   if (p_.putString("setup_code", code) == 0) return false;
   p_.putString("site_id", siteId);
@@ -120,7 +122,7 @@ bool ConfigStore::saveAll(const char* ssid, const char* pass, const char* code, 
 bool ConfigStore::setModeWifi(bool on) {
   if (!open_) return false;
   if (on) return p_.putString("mode", "wifi") > 0;
-  p_.remove("mode");
+  if (p_.isKey("mode")) p_.remove("mode");
   return !p_.isKey("mode");
 }
 
@@ -140,16 +142,16 @@ bool ConfigStore::setTmpCreds(const char* email, const char* pass) {
 
 void ConfigStore::clearTmpCreds() {
   if (!open_) return;
-  p_.remove("tmp_email");
-  p_.remove("tmp_pass");
+  if (p_.isKey("tmp_email")) p_.remove("tmp_email");
+  if (p_.isKey("tmp_pass")) p_.remove("tmp_pass");
 }
 
 bool ConfigStore::takeTmpCreds(char email[96], char pass[96]) {
   if (!open_) return false;
   copyStr(p_, "tmp_email", email, 96);
   copyStr(p_, "tmp_pass", pass, 96);
-  p_.remove("tmp_email");
-  p_.remove("tmp_pass");
+  if (p_.isKey("tmp_email")) p_.remove("tmp_email");
+  if (p_.isKey("tmp_pass")) p_.remove("tmp_pass");
   return email[0] != 0 && pass[0] != 0;
 }
 
