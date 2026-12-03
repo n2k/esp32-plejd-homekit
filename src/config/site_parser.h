@@ -17,6 +17,9 @@ void copyUtf8Truncated(const char* src, char* dst, size_t maxBytes);
 // Filter documents keeping only the fields classifySite reads.
 // `wrapInResult` shapes it for {"result":[ {site} ]} (getSiteById response).
 void buildSiteFilter(JsonDocument& filter, bool wrapInResult);
+// Diagnostics: text of the last deserializeJson error in parseSite/parseSiteResponse ("Ok" if none).
+inline const char*& lastJsonError() { static const char* e = "Ok"; return e; }
+
 // Final step after deserializing a filtered document.
 ParseError classifyDocument(const JsonDocument& doc, bool wrapInResult, SiteInfo& out);
 
@@ -26,7 +29,9 @@ ParseError parseSite(Reader& in, SiteInfo& out) {
   JsonDocument filter;
   buildSiteFilter(filter, false);
   JsonDocument doc;
-  if (deserializeJson(doc, in, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(32))) return ParseError::BadJson;
+  DeserializationError err = deserializeJson(doc, in, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(32));
+  lastJsonError() = err.c_str();
+  if (err) return ParseError::BadJson;
   return classifyDocument(doc, false, out);
 }
 
@@ -36,7 +41,9 @@ ParseError parseSiteResponse(Reader& in, SiteInfo& out) {
   JsonDocument filter;
   buildSiteFilter(filter, true);
   JsonDocument doc;
-  if (deserializeJson(doc, in, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(32))) return ParseError::BadJson;
+  DeserializationError err = deserializeJson(doc, in, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(32));
+  lastJsonError() = err.c_str();
+  if (err) return ParseError::BadJson;
   return classifyDocument(doc, true, out);
 }
 
